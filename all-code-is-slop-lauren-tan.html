@@ -1,0 +1,949 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>All Code Is Slop (Except Mine) — notes &amp; diagrams</title>
+  <meta name="description" content="Notes and diagrams for Lauren Tan's AI Engineer talk on turning AI-generated slop into gold through architecture, lint rules, and verification.">
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500;600&family=Noto+Serif:ital@0;1&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --paper:        #f5f5f5;
+      --paper-2:      #ececec;
+      --ink:          #2d3142;
+      --muted:        #4f5d75;
+      --soft:         #5a6580;
+      --accent:       #bf4520;
+      --rule:         rgba(45, 49, 66, 0.12);
+      --rule-strong:  rgba(45, 49, 66, 0.26);
+      --font-sans:    'Geist', system-ui, sans-serif;
+      --font-serif:   'Instrument Serif', 'Noto Serif', serif;
+      --font-mono:    'Geist Mono', ui-monospace, monospace;
+    }
+
+    html { scroll-behavior: smooth; }
+
+    body {
+      background: var(--paper);
+      color: var(--ink);
+      font-family: var(--font-sans);
+      font-size: 17px;
+      line-height: 1.72;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .wrap {
+      max-width: 1136px;
+      margin: 0 auto;
+      padding: 0 clamp(1.25rem, 4vw, 3rem) 3rem;
+    }
+
+    a {
+      color: inherit;
+      text-decoration: none;
+      border-bottom: 1px solid rgba(45, 49, 66, 0.30);
+      transition: color .15s ease, border-color .15s ease;
+    }
+    a:hover { color: var(--accent); border-color: var(--accent); }
+
+    .skip {
+      position: absolute; left: -9999px; top: 0;
+      background: var(--ink); color: var(--paper);
+      padding: .6rem 1rem; border: 0; z-index: 10;
+    }
+    .skip:focus { left: 1rem; top: 1rem; }
+
+    /* ── Masthead ─────────────────────────────────────────────── */
+
+    .masthead { padding: clamp(2.75rem, 7vw, 5.5rem) 0 0; }
+
+    .eyebrow {
+      display: flex;
+      align-items: center;
+      gap: .65rem;
+      font-family: var(--font-mono);
+      font-size: .64rem;
+      font-weight: 500;
+      letter-spacing: .2em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+    .eyebrow::before {
+      content: "";
+      width: 8px; height: 8px;
+      background: var(--accent);
+      flex: none;
+    }
+
+    h1 {
+      font-family: var(--font-serif);
+      font-size: clamp(2.7rem, 6.2vw, 4.8rem);
+      font-weight: 400;
+      line-height: .98;
+      letter-spacing: -0.03em;
+      margin: 1.15rem 0 1rem;
+      max-width: 17ch;
+    }
+    h1 em { font-style: italic; color: var(--muted); }
+
+    .byline {
+      font-size: 1.04rem;
+      line-height: 1.55;
+      color: var(--muted);
+      max-width: 58ch;
+    }
+    .byline strong { color: var(--ink); font-weight: 600; }
+
+    .meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: .95rem 2.75rem;
+      margin-top: 2.25rem;
+      padding: 1.05rem 0;
+      border-top: 1px solid var(--rule);
+      border-bottom: 1px solid var(--rule);
+    }
+    .meta > div { display: flex; flex-direction: column; gap: .1rem; }
+    .meta dt {
+      font-family: var(--font-mono);
+      font-size: .58rem;
+      font-weight: 500;
+      letter-spacing: .14em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+    .meta dd { font-size: .87rem; line-height: 1.4; }
+
+    .speaker-links {
+      margin-top: 1rem;
+      font-family: var(--font-mono);
+      font-size: .7rem;
+      letter-spacing: .02em;
+      color: var(--muted);
+      display: flex;
+      flex-wrap: wrap;
+      gap: .35rem .9rem;
+    }
+    .speaker-links a { border-bottom-color: rgba(45, 49, 66, 0.18); }
+
+    /* ── Headings ─────────────────────────────────────────────── */
+
+    h2 {
+      display: grid;
+      grid-template-columns: 3rem 1fr;
+      gap: 0 1rem;
+      align-items: start;
+      font-family: var(--font-serif);
+      font-size: clamp(1.7rem, 2.4vw + 0.7rem, 2.4rem);
+      font-weight: 400;
+      line-height: 1.12;
+      letter-spacing: -0.015em;
+      margin: 5rem 0 1.4rem;
+      padding-top: 1.35rem;
+      border-top: 1px solid var(--rule);
+      scroll-margin-top: 2rem;
+    }
+    h2 .num {
+      font-family: var(--font-mono);
+      font-size: .62rem;
+      font-weight: 500;
+      letter-spacing: .12em;
+      color: var(--muted);
+      padding-top: .62em;
+    }
+    h2.plain { grid-template-columns: 1fr; }
+
+    h3 {
+      font-size: .96rem;
+      font-weight: 600;
+      line-height: 1.4;
+      letter-spacing: .002em;
+      margin: 2.5rem 0 .55rem;
+      scroll-margin-top: 2rem;
+    }
+
+    /* ── Prose ────────────────────────────────────────────────── */
+
+    article p,
+    article ul,
+    article ol,
+    article blockquote { max-width: 68ch; }
+
+    article p { margin: 0 0 1.1rem; }
+    article p:last-child { margin-bottom: 0; }
+
+    .lede {
+      font-size: 1.16rem;
+      line-height: 1.66;
+      color: var(--ink);
+      margin-bottom: 1.15rem;
+    }
+
+    article ul, article ol { margin: 0 0 1.3rem; padding-left: 1.2rem; }
+    article li { margin-bottom: .5rem; }
+    article li:last-child { margin-bottom: 0; }
+    article li::marker { color: var(--muted); }
+
+    strong { font-weight: 600; }
+    em { font-style: italic; }
+
+    code {
+      font-family: var(--font-mono);
+      font-size: .85em;
+      background: rgba(45, 49, 66, 0.055);
+      border: 1px solid var(--rule);
+      border-radius: 3px;
+      padding: .06em .32em;
+      white-space: nowrap;
+    }
+
+    /* Pull quotes */
+
+    .pullquote {
+      position: relative;
+      margin: 2.9rem 0;
+      padding-left: 2.7rem;
+      font-family: var(--font-serif);
+      font-style: italic;
+      font-size: clamp(1.22rem, 1vw + 0.95rem, 1.62rem);
+      line-height: 1.38;
+      letter-spacing: -0.005em;
+      max-width: 60ch;
+    }
+    .pullquote::before {
+      content: "\201C";
+      position: absolute;
+      left: 0;
+      top: -.06em;
+      font-family: var(--font-serif);
+      font-size: 2.5em;
+      line-height: 1;
+      color: var(--accent);
+    }
+
+    /* Callouts */
+
+    .note {
+      margin: 2.2rem 0;
+      padding: 1.05rem 1.35rem;
+      background: var(--paper-2);
+      border-left: 2px solid rgba(45, 49, 66, 0.22);
+      border-radius: 0 4px 4px 0;
+      font-size: .95rem;
+      line-height: 1.64;
+      max-width: 66ch;
+    }
+    .note p { margin: 0; }
+    .note p + p { margin-top: .7rem; }
+
+    /* ── Tables ───────────────────────────────────────────────── */
+
+    .table-wrap {
+      overflow-x: auto;
+      margin: 2.1rem 0 2.4rem;
+      max-width: 56rem;
+    }
+    table { width: 100%; border-collapse: collapse; font-size: .9rem; line-height: 1.58; }
+
+    thead th {
+      font-family: var(--font-mono);
+      font-size: .58rem;
+      font-weight: 500;
+      letter-spacing: .13em;
+      text-transform: uppercase;
+      color: var(--muted);
+      text-align: left;
+      padding: 0 1rem .6rem 0;
+      border-bottom: 1px solid var(--rule-strong);
+      white-space: nowrap;
+    }
+    tbody th, tbody td {
+      padding: .75rem 1rem .75rem 0;
+      border-bottom: 1px solid var(--rule);
+      vertical-align: top;
+      text-align: left;
+      font-weight: 400;
+    }
+    tbody th { font-weight: 600; }
+    tbody th .tag {
+      display: block;
+      font-family: var(--font-mono);
+      font-size: .68rem;
+      font-weight: 400;
+      line-height: 1.5;
+      color: var(--muted);
+      margin-top: .2rem;
+    }
+    th:last-child, td:last-child { padding-right: 0; }
+
+    .time {
+      font-family: var(--font-mono);
+      font-size: .78rem;
+      white-space: nowrap;
+    }
+    .chapters td:last-child { color: var(--ink); }
+
+    /* ── Figures ──────────────────────────────────────────────── */
+
+    figure.diagram {
+      margin: 2.6rem 0 3rem;
+      padding-top: 1.25rem;
+      border-top: 1px solid var(--rule);
+      scroll-margin-top: 1.5rem;
+    }
+
+    .diagram-scroll { overflow-x: auto; overflow-y: hidden; }
+
+    .diagram-scroll svg { display: block; width: 100%; min-width: 960px; }
+    .diagram-scroll svg.d-loop { min-width: 1024px; }
+
+    figure.diagram figcaption {
+      margin-top: 1rem;
+      font-family: var(--font-mono);
+      font-size: .68rem;
+      line-height: 1.65;
+      color: var(--muted);
+      max-width: 86ch;
+    }
+    .fig-num {
+      color: var(--accent);
+      font-weight: 500;
+      letter-spacing: .12em;
+      text-transform: uppercase;
+      margin-right: .7rem;
+    }
+
+    /* ── Quote index ──────────────────────────────────────────── */
+
+    .quotes { list-style: none; padding: 0; margin: 2rem 0 0; }
+    .quotes li {
+      position: relative;
+      font-family: var(--font-serif);
+      font-style: italic;
+      font-size: clamp(1.06rem, .5vw + .95rem, 1.28rem);
+      line-height: 1.46;
+      padding: 1.15rem 0 1.15rem 2rem;
+      border-top: 1px solid var(--rule);
+      max-width: 62ch;
+      margin: 0;
+    }
+    .quotes li:last-child { border-bottom: 1px solid var(--rule); }
+    .quotes li::before {
+      content: "\201C";
+      position: absolute;
+      left: 0;
+      top: 1.02rem;
+      font-size: 1.45em;
+      line-height: 1;
+      color: rgba(45, 49, 66, 0.35);
+    }
+
+    /* ── Footer ───────────────────────────────────────────────── */
+
+    footer {
+      margin-top: 5rem;
+      padding-top: 1.4rem;
+      border-top: 1px solid var(--rule);
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: .6rem 2rem;
+      font-family: var(--font-mono);
+      font-size: .64rem;
+      line-height: 1.7;
+      letter-spacing: .03em;
+      color: var(--muted);
+    }
+    footer a { border-bottom-color: rgba(45, 49, 66, 0.2); }
+
+    /* ── Print ────────────────────────────────────────────────── */
+
+    @media print {
+      body { font-size: 11pt; }
+      .wrap { max-width: none; padding: 0; }
+      .skip { display: none; }
+      .diagram-scroll { overflow: visible; }
+      .diagram-scroll svg,
+      .diagram-scroll svg.d-loop { min-width: 0; }
+      figure.diagram, .table-wrap, .note, .pullquote { break-inside: avoid; }
+      h2 { break-after: avoid; }
+      a { border-bottom: 0; }
+    }
+
+    @media (max-width: 640px) {
+      h2 { grid-template-columns: 1fr; gap: 0; }
+      h2 .num { padding-top: 0; margin-bottom: .5rem; }
+      h1 { font-size: clamp(2.4rem, 10vw, 3.2rem); }
+    }
+  </style>
+</head>
+<body>
+  <a class="skip" href="#summary">Skip to the summary</a>
+
+  <div class="wrap">
+    <header class="masthead">
+      <p class="eyebrow">Talk notes · AI Engineer</p>
+      <h1>All Code Is Slop <em>(Except Mine)</em></h1>
+      <p class="byline"><strong>Lauren Tan</strong> ("poteto") — Grok Bot team, SpaceXSI</p>
+
+      <dl class="meta">
+        <div><dt>Talk</dt><dd>AI Engineer conference</dd></div>
+        <div><dt>Length</dt><dd>17:31</dd></div>
+        <div><dt>Uploaded</dt><dd>14 Nov 2026</dd></div>
+        <div><dt>Watch</dt><dd><a href="https://youtu.be/O_zcc6Xl12g">youtu.be/O_zcc6Xl12g</a></dd></div>
+      </dl>
+
+      <p class="speaker-links">
+        <a href="https://x.com/poteto">x.com/poteto</a>
+        <a href="https://github.com/poteto">github.com/poteto</a>
+        <a href="https://github.com/cursor/plugins/tree/main/pstack">pstack plugin</a>
+      </p>
+    </header>
+
+    <main>
+      <section aria-labelledby="chapters">
+        <h2 class="plain" id="chapters">Chapters</h2>
+        <div class="table-wrap">
+          <table class="chapters">
+            <thead>
+              <tr><th scope="col">Time</th><th scope="col">Section</th></tr>
+            </thead>
+            <tbody>
+              <tr><td class="time"><a href="https://youtu.be/O_zcc6Xl12g?t=0">0:00</a></td><td>Turning slop into gold</td></tr>
+              <tr><td class="time"><a href="https://youtu.be/O_zcc6Xl12g?t=123">2:03</a></td><td>The trust pyramid and codebase quality</td></tr>
+              <tr><td class="time"><a href="https://youtu.be/O_zcc6Xl12g?t=300">5:00</a></td><td>Dune and enforceable architecture</td></tr>
+              <tr><td class="time"><a href="https://youtu.be/O_zcc6Xl12g?t=416">6:56</a></td><td>Replacing comments with lint rules</td></tr>
+              <tr><td class="time"><a href="https://youtu.be/O_zcc6Xl12g?t=580">9:40</a></td><td>Runtime verification and feature maps</td></tr>
+              <tr><td class="time"><a href="https://youtu.be/O_zcc6Xl12g?t=650">10:50</a></td><td>Formal verification and UI testing</td></tr>
+              <tr><td class="time"><a href="https://youtu.be/O_zcc6Xl12g?t=711">11:51</a></td><td>Spending tokens on verification</td></tr>
+              <tr><td class="time"><a href="https://youtu.be/O_zcc6Xl12g?t=812">13:32</a></td><td>11,000 PRs and a 0.5% revert rate</td></tr>
+              <tr><td class="time"><a href="https://youtu.be/O_zcc6Xl12g?t=911">15:11</a></td><td>Foundations before software factories</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <article>
+        <section aria-labelledby="summary">
+          <h2 class="plain" id="summary">The 30-second version</h2>
+
+          <p class="lede">Everybody jokes that other people's code is slop. Lauren's point is that <strong>with AI agents, slop is now a systems problem, not a skill problem</strong> — and the fix is not better prompting. It is making your <em>codebase</em> and your <em>verification</em> so strong that an agent physically cannot ship garbage, and you can trust it enough to let it merge its own work.</p>
+
+          <p>She spent about six months building that environment. The result: <strong>3,000 PRs shipped by her in one month</strong>, <strong>11,000 PRs shipped by her team in one month</strong>, and a <strong>revert rate of ~0.5%</strong> — while the app got <em>faster</em>, not slower.</p>
+
+          <p>Her one-line thesis:</p>
+
+          <blockquote class="pullquote">The job of the software engineer — the meta of being a software engineer — is figuring out how to maintain or even improve the quality of your code while massively increasing your productivity.</blockquote>
+        </section>
+
+        <section aria-labelledby="premise">
+          <h2 id="premise"><span class="num" aria-hidden="true">01</span><span>The premise: everyone is a "coding machine" now</span></h2>
+
+          <p>Before agents, nobody cared about PR volume except the extreme outliers — "coding machines" like <strong>Bret Taylor</strong>, who (as she tells it) "famously rewrote all of Google Maps in a weekend."</p>
+
+          <p>Agents removed that ceiling. <strong>Anyone can now be a coding machine.</strong> So the differentiator is no longer <em>how much</em> code you can produce — it's whether you can keep quality high while producing it.</p>
+
+          <p>Some people call the end state a <strong>"software factory."</strong> Lauren prefers a simpler framing:</p>
+
+          <div class="note"><p><strong>It's all about trust.</strong> Not blind trust — <em>investing in your agent's environment</em> so you can trust that your agents will do the right thing.</p></div>
+
+          <p>That investment is the whole talk. It took her ~6 months to reach the point where she could ship thousands of PRs, "a lot of them in my sleep." You can probably get there faster.</p>
+        </section>
+
+        <section aria-labelledby="pyramid">
+          <h2 id="pyramid"><span class="num" aria-hidden="true">02</span><span>The trust pyramid: where to spend your effort</span></h2>
+
+          <p>She draws an <strong>inverse pyramid</strong> of an agent's environment. The wide top is where most of your effort (and the most leverage) should go; it narrows down to prose at the bottom.</p>
+
+          <figure class="diagram" id="figure-01">
+            <div class="diagram-scroll">
+              <svg class="d-pyramid" viewBox="0 0 960 600" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="trust-pyramid-title trust-pyramid-desc">
+                <title id="trust-pyramid-title">The trust pyramid: where to invest in an agent's environment</title>
+                <desc id="trust-pyramid-desc">Four-layer inverted pyramid, widest at the top: architecture and API design, then constraints in code, then verification, narrowing to prose and judgment at the bottom.</desc>
+
+                <rect width="100%" height="100%" fill="#f5f5f5"/>
+
+                <!-- Layer 1 · Architecture & API design (widest, focal) -->
+                <polygon points="200,72 760,72 708,156 252,156" fill="rgba(191,69,32,0.08)" stroke="#bf4520" stroke-width="1"/>
+                <text x="480" y="110" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Architecture &amp; API design</text>
+                <text x="480" y="128" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">good APIs · folders · refactors</text>
+
+                <!-- Layer 2 · Constraints in code -->
+                <polygon points="252,156 708,156 655,240 305,240" fill="#ececec" stroke="rgba(45,49,66,0.20)" stroke-width="1"/>
+                <text x="480" y="194" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Constraints in code</text>
+                <text x="480" y="212" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">lint · types · compiler · imports</text>
+
+                <!-- Layer 3 · Verification -->
+                <polygon points="305,240 655,240 603,324 357,324" fill="#ececec" stroke="rgba(45,49,66,0.20)" stroke-width="1"/>
+                <text x="480" y="278" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Verification</text>
+                <text x="480" y="296" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">runtime · formal · property tests</text>
+
+                <!-- Layer 4 · Prose (narrowest) -->
+                <polygon points="357,324 603,324 550,408 410,408" fill="#ececec" stroke="rgba(45,49,66,0.20)" stroke-width="1"/>
+                <text x="480" y="362" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Prose</text>
+                <text x="480" y="380" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">rules · skills · AGENTS.md</text>
+
+                <!-- Annotations: the contrarian move is the wide end, not the prompt -->
+                <line x1="741" y1="110" x2="796" y2="110" stroke="#bf4520" stroke-width="1.2"/>
+                <text x="804" y="113" fill="#bf4520" font-size="8" font-family="'Geist Mono', monospace" letter-spacing="0.08em">START HERE</text>
+
+                <line x1="581" y1="366" x2="620" y2="366" stroke="#5a6580" stroke-width="1"/>
+                <text x="628" y="369" fill="#5a6580" font-size="8" font-family="'Geist Mono', monospace" letter-spacing="0.08em">LEAST ENFORCEABLE</text>
+
+                <text x="480" y="452" fill="#4f5d75" font-size="14" font-family="'Instrument Serif', serif" font-style="italic" text-anchor="middle">The wide end is where your effort belongs.</text>
+
+                <!-- Legend strip -->
+                <line x1="40" y1="520" x2="920" y2="520" stroke="rgba(45,49,66,0.10)" stroke-width="0.8"/>
+                <text x="40" y="536" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" letter-spacing="0.14em">LEGEND</text>
+
+                <rect x="40" y="548" width="16" height="12" fill="rgba(191,69,32,0.08)" stroke="#bf4520" stroke-width="1"/>
+                <text x="64" y="558" fill="#4f5d75" font-size="8.5" font-family="'Geist', sans-serif">Highest-leverage layer</text>
+
+                <text x="280" y="558" fill="#4f5d75" font-size="8.5" font-family="'Geist', sans-serif">Width = relative effort</text>
+
+                <text x="560" y="558" fill="#4f5d75" font-size="8.5" font-family="'Geist', sans-serif" font-style="italic">Less enforceable further down</text>
+              </svg>
+            </div>
+            <figcaption><span class="fig-num">Figure 01</span>The trust pyramid. Width is relative effort, so the wide end — architecture and APIs — is where the leverage is; prose at the tip is the least enforceable layer.</figcaption>
+          </figure>
+
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr><th scope="col">Layer</th><th scope="col">What goes in it</th><th scope="col">Why it works</th></tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <th scope="row">Architecture &amp; API design<span class="tag">"shapes the input"</span></th>
+                  <td>Good APIs, refactoring, module boundaries, directory structure</td>
+                  <td>Shapes the input the agent reasons from; removes whole classes of mistakes</td>
+                </tr>
+                <tr>
+                  <th scope="row">Constraints in code<span class="tag">"makes it impossible"</span></th>
+                  <td>Lint rules, type systems, compilers, tests</td>
+                  <td>Deterministic, reproducible, enforceable — the agent cannot talk its way around them</td>
+                </tr>
+                <tr>
+                  <th scope="row">Verification<span class="tag">"proves it actually works"</span></th>
+                  <td>Runtime checks, screenshots/videos, TLA+, Lean, property-based tests</td>
+                  <td>Catches bugs <em>and</em> checks whether the agent understood your intent</td>
+                </tr>
+                <tr>
+                  <th scope="row">Prose<span class="tag">"asks the agent nicely"</span></th>
+                  <td>Rules, skills, <code>AGENTS.md</code>, documentation</td>
+                  <td>Needed for genuine judgment calls — but the least reliable layer, so use it last and least</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="note"><p><strong>The key move:</strong> whenever you correct an agent, ask <em>"can this become code instead of a sentence?"</em> A lint rule is far more reproducible and trustworthy than a line added to <code>AGENTS.md</code>.</p></div>
+        </section>
+
+        <section aria-labelledby="garden">
+          <h2 id="garden"><span class="num" aria-hidden="true">03</span><span>Your codebase is the biggest input — treat it like a garden</span></h2>
+
+          <p>Agents generate output from input, and <strong>your codebase is one of the largest inputs</strong>. So input quality <em>is</em> output quality.</p>
+
+          <p>The volume change is the reason this matters now:</p>
+
+          <ul>
+            <li><strong>2024:</strong> you came into work and reviewed the <strong>3 pull requests</strong> your colleagues wrote.</li>
+            <li><strong>Today:</strong> it's more like <strong>300</strong>.</li>
+            <li>Every engineer is effectively a team of hundreds or thousands of agents, and code arrives as "a continuous stream… almost organic, like a living thing."</li>
+          </ul>
+
+          <h3>The garden analogy</h3>
+
+          <p>Your codebase is a garden. Your constraints and guardrails are the concrete foundations that new code grows around. And the job of a software engineer is increasingly <strong>gardening</strong> rather than writing every plant by hand.</p>
+
+          <p>The danger: because agents copy what looks like "the established pattern," <strong>any workaround, anti-pattern, deprecated code, or tech debt gets copied by the next agent</strong>. Weeds and pests spread everywhere before you notice.</p>
+
+          <div class="note"><p><strong>Rule of thumb:</strong> make the codebase as pristine as possible so agents are always copying the good stuff.</p></div>
+        </section>
+
+        <section aria-labelledby="dune">
+          <h2 id="dune"><span class="num" aria-hidden="true">04</span><span>Case study: Dune and "enforceable architecture"</span></h2>
+
+          <p><strong>Dune</strong> is the client framework her team built to implement this idea of <em>organic architecture</em>. Technically it's not exotic — think <strong>"Next.js for Electron apps."</strong> The interesting part is the <strong>constraints and lint rules</strong> baked into it, encoding hard-won lessons from building desktop apps.</p>
+
+          <h3>Lesson 1: nuance is where slop breeds</h3>
+
+          <blockquote class="pullquote">Anything that requires nuance to use well often leads to slop.</blockquote>
+
+          <p>Her canonical example: <strong><code>useEffect</code> in React.</strong> It has real use cases, but it's constantly misused — "you need a PhD to use useEffect" — and agents are especially bad at it.</p>
+
+          <p><strong>The fix wasn't a guideline. It was a ban.</strong> <code>useEffect</code> is forbidden in product code and only allowed inside specific Dune APIs. The problem is <em>categorically eliminated</em> — it never has to be caught in code review again.</p>
+
+          <h3>Lesson 2: encode context in the directory structure</h3>
+
+          <p>In an Electron app like <strong>Cursor</strong>, agents kept importing <strong>main-process code into the renderer</strong>, causing long tasks and UI jank. (Electron splits into a <code>main</code> process and a <code>renderer</code> process; crossing that line carelessly is a classic performance bug.)</p>
+
+          <p><strong>The fix:</strong> two top-level directories literally named after the two processes — <em>Electron renderer</em> and <em>Electron main</em> — and imports between them are <strong>banned by the dependency graph analyzer plus lint rules.</strong></p>
+
+          <p>Cheap to set up. One less thing a human ever has to think about again.</p>
+        </section>
+
+        <section aria-labelledby="lint">
+          <h2 id="lint"><span class="num" aria-hidden="true">05</span><span>Stop writing comments. Write lint rules.</span></h2>
+
+          <p>This is the most counterintuitive part of the talk.</p>
+
+          <p>Agents use <strong>Markdown</strong> — docs, code comments, rules, skills — as a place to <strong>write justifications for not doing the right thing.</strong> Two related failure modes:</p>
+
+          <ol>
+            <li>They leave a comment explaining why the shortcut is acceptable.</li>
+            <li>They <strong>over-rotate on a small correction</strong>, treating one piece of feedback as an eternal hard rule that can never be broken again.</li>
+          </ol>
+
+          <h3>The timer story (from Cursor)</h3>
+
+          <p>Agents loved <strong>imperative timers</strong> — <code>setTimeout</code>, <code>requestAnimationFrame</code>, <code>requestIdleCallback</code> — as quick fixes. They were patching over an <strong>architecture clash between VS Code's imperative style and React's declarative style</strong>.</p>
+
+          <p>Two problems:</p>
+
+          <ul>
+            <li><strong>Performance:</strong> rapidly creating and destroying timers in JS triggers heavy garbage collection → lag and jank. The architecture choice made both the <em>client</em> and the <em>agent</em> slower.</li>
+            <li><strong>Spread:</strong> the worst part was that agents wrote <strong>comments justifying the quick fix</strong>. Before long, timers were everywhere and app performance had collapsed.</li>
+          </ul>
+
+          <h3>What they changed</h3>
+
+          <ul>
+            <li><strong>~99% of code comments are banned.</strong> Comments go stale, humans rarely read them, and they hand the agent an escape hatch to justify the easy wrong thing.</li>
+            <li>More importantly: <strong>comments are not enforceable.</strong> "I'll just tell the next agent not to do that" never becomes something you can actually trust.</li>
+            <li>Instead: <strong>lint rules with excellent error messages</strong> that tell the agent to fix the <strong>root cause</strong> rather than patch around it.</li>
+          </ul>
+
+          <h3>The general principle (this is the heart of the talk)</h3>
+
+          <figure class="diagram" id="figure-02">
+            <div class="diagram-scroll">
+              <svg class="d-flow" viewBox="0 0 960 600" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="correction-flow-title correction-flow-desc">
+                <title id="correction-flow-title">Every correction becomes a check</title>
+                <desc id="correction-flow-desc">Flowchart: a correction goes to a decision asking whether code can enforce it; if yes, it becomes a deterministic check and old instances are cleaned up; if no, it becomes a prose rule and drifts.</desc>
+
+                <defs>
+                  <marker id="flow-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#4f5d75"/></marker>
+                </defs>
+
+                <rect width="100%" height="100%" fill="#f5f5f5"/>
+
+                <!-- Arrows first -->
+                <line x1="480" y1="92" x2="480" y2="152" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#flow-arrow)"/>
+                <line x1="634" y1="224" x2="700" y2="224" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#flow-arrow)"/>
+                <line x1="810" y1="264" x2="810" y2="336" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#flow-arrow)"/>
+                <line x1="810" y1="408" x2="810" y2="476" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#flow-arrow)"/>
+                <line x1="480" y1="296" x2="480" y2="336" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#flow-arrow)"/>
+                <line x1="480" y1="408" x2="480" y2="476" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#flow-arrow)"/>
+
+                <!-- Arrow labels: opaque masks, clear of the strokes -->
+                <rect x="645" y="202" width="40" height="12" rx="2" fill="#f5f5f5"/>
+                <text x="665" y="211" fill="#5a6580" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">YES</text>
+
+                <rect x="488" y="304" width="22" height="12" rx="2" fill="#f5f5f5"/>
+                <text x="499" y="313" fill="#5a6580" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">NO</text>
+
+                <!-- Start -->
+                <rect x="370" y="36" width="220" height="56" rx="24" fill="#ececec" stroke="#2d3142" stroke-width="1"/>
+                <text x="480" y="61" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">A correction lands</text>
+                <text x="480" y="78" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">the agent got it wrong</text>
+
+                <!-- Decision (the one consequential branch) -->
+                <polygon points="480,152 630,224 480,296 330,224" fill="rgba(191,69,32,0.08)" stroke="#bf4520" stroke-width="1"/>
+                <text x="480" y="221" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Can code enforce it?</text>
+                <text x="480" y="238" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">lint · type · test · API</text>
+
+                <!-- YES path -->
+                <rect x="700" y="184" width="220" height="80" rx="6" fill="#f5f5f5" stroke="#2d3142" stroke-width="1"/>
+                <text x="810" y="221" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Make it a check</text>
+                <text x="810" y="239" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">lint rule · type · test</text>
+
+                <rect x="700" y="336" width="220" height="72" rx="6" fill="#f5f5f5" stroke="#2d3142" stroke-width="1"/>
+                <text x="810" y="369" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Clean up old instances</text>
+                <text x="810" y="387" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">so agents don't copy it</text>
+
+                <rect x="700" y="476" width="220" height="56" rx="24" fill="#ececec" stroke="#2d3142" stroke-width="1"/>
+                <text x="810" y="501" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Nothing left to review</text>
+                <text x="810" y="519" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">agents merge their own PRs</text>
+
+                <!-- NO path -->
+                <rect x="370" y="336" width="220" height="72" rx="6" fill="#f5f5f5" stroke="#2d3142" stroke-width="1"/>
+                <text x="480" y="369" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Write a prose rule</text>
+                <text x="480" y="387" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">AGENTS.md · comments</text>
+
+                <rect x="360" y="476" width="240" height="56" rx="24" fill="#ececec" stroke="#2d3142" stroke-width="1"/>
+                <text x="480" y="501" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">It drifts anyway</text>
+                <text x="480" y="519" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">still needs a human eye</text>
+
+                <!-- Legend strip -->
+                <line x1="40" y1="556" x2="920" y2="556" stroke="rgba(45,49,66,0.10)" stroke-width="0.8"/>
+                <text x="40" y="572" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" letter-spacing="0.14em">LEGEND</text>
+
+                <rect x="40" y="580" width="24" height="12" rx="6" fill="#ececec" stroke="#2d3142" stroke-width="1"/>
+                <text x="72" y="590" fill="#4f5d75" font-size="8.5" font-family="'Geist', sans-serif">start / end</text>
+
+                <rect x="180" y="580" width="24" height="12" rx="2" fill="#f5f5f5" stroke="#2d3142" stroke-width="1"/>
+                <text x="212" y="590" fill="#4f5d75" font-size="8.5" font-family="'Geist', sans-serif">action</text>
+
+                <polygon points="300,580 310,586 300,592 290,586" fill="rgba(191,69,32,0.08)" stroke="#bf4520" stroke-width="1"/>
+                <text x="320" y="590" fill="#4f5d75" font-size="8.5" font-family="'Geist', sans-serif">decision</text>
+
+                <text x="440" y="590" fill="#4f5d75" font-size="8.5" font-family="'Geist', sans-serif" font-style="italic">Coral = the one decision that compounds</text>
+              </svg>
+            </div>
+            <figcaption><span class="fig-num">Figure 02</span>Every correction becomes a check. A correction either becomes a deterministic check or a sentence — and only one of those survives the next agent.</figcaption>
+          </figure>
+
+          <p>Do this consistently and <strong>there is less and less to review</strong> — until "there's nothing left to review," and agents can merge most of their own PRs.</p>
+
+          <div class="note"><p><strong>Concrete principle:</strong> every correction becomes either a deterministic check or an architectural change that eliminates the problem category.</p></div>
+        </section>
+
+        <section aria-labelledby="verification">
+          <h2 id="verification"><span class="num" aria-hidden="true">06</span><span>Verification: make the agent prove it works</span></h2>
+
+          <p>Verification is what makes autonomy safe. Her team's code review has largely <strong>shrunk into reviewing verification artifacts</strong> — videos, screenshots, diagrams, formal proofs — instead of reading every diff.</p>
+
+          <h3>6.1 Runtime verification &amp; feature maps</h3>
+
+          <p>"Runtime verification" is just a fancy phrase for <strong>giving the agent a way to run the code itself and use the same debugging tools humans use</strong> — e.g. the <strong>Chrome DevTools Protocol</strong>.</p>
+
+          <p>Inside their runtime-verification skills they keep a <strong>feature map</strong>: essentially a <em>site map of the app from the user's point of view</em>. It gives humans and agents a <strong>shared vocabulary</strong> — so when you say "the thingy in the left sidebar," the agent doesn't have to guess.</p>
+
+          <p>They also build <strong>custom CLIs inside the skills</strong>, so the agent reuses the same CLI/driver every time. Benefits: <strong>fewer tokens</strong> and the driver itself is <strong>testable</strong>.</p>
+
+          <h3>6.2 Formal verification: TLA+ and Lean</h3>
+
+          <ul>
+            <li><strong>TLA+</strong> — model-checks major user flows, e.g. <strong>notifications across multiple devices and platforms</strong>.</li>
+            <li><strong>Lean</strong> — proves properties of specific algorithms. Example: they wrote their <strong>own virtualization library</strong> and use Lean to check it won't <strong>flicker or jitter</strong>.</li>
+          </ul>
+
+          <p>Honest framing: it's <strong>still experimental</strong>, "very promising," already found "quite a few bugs" — but <strong>not a silver bullet</strong>. It's just another layer in the environment.</p>
+
+          <h3>6.3 Property-based UI testing: Bombadil</h3>
+
+          <p>They've started using <strong>Bombadil</strong>, a property-based testing library for UIs. It generates many interactions and checks that invariants hold. It has <strong>already caught several UI bugs</strong>.</p>
+
+          <h3>6.4 State charts for intent</h3>
+
+          <p>She built a <strong><code>state chart</code> skill</strong> in her plugin <strong>pstack</strong> ("poteto stack") that <strong>visualizes state machines from the user's point of view</strong>. It's much easier to review alongside videos and screenshots — and it helps check that the agent actually understood how the product is supposed to behave.</p>
+        </section>
+
+        <section aria-labelledby="tokens">
+          <h2 id="tokens"><span class="num" aria-hidden="true">07</span><span>Put your tokens where the trust is</span></h2>
+
+          <p>She references a tweet from a developer named <strong>Cindy</strong>:</p>
+
+          <ul>
+            <li><strong>Six months ago:</strong> "I can't trust my agents — subtle bugs keep getting merged." What was missing was a <strong>verification process</strong>.</li>
+            <li><strong>Now:</strong> <strong>70% of her daily tokens go into verification.</strong></li>
+          </ul>
+
+          <p>Lauren says that tracks with her own experience.</p>
+
+          <p>Her framing of why this is suddenly possible:</p>
+
+          <div class="note"><p>None of these techniques are new. They're just <strong>good software engineering tools</strong> — ones that used to be <strong>prohibitively expensive</strong> to understand, write, and maintain. Agents drastically cut that cost.</p></div>
+
+          <blockquote class="pullquote">We are entering a golden age of software testing and verification, because agents let us test everything to a much greater degree than was ever economical.</blockquote>
+        </section>
+
+        <section aria-labelledby="payoff">
+          <h2 id="payoff"><span class="num" aria-hidden="true">08</span><span>The payoff: 11,000 PRs and a 0.5% revert rate</span></h2>
+
+          <p>What you get for all that upfront investment, on the Grok Bot team:</p>
+
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr><th scope="col">Metric</th><th scope="col">Result</th></tr>
+              </thead>
+              <tbody>
+                <tr><th scope="row">PRs shipped by the team in one month</th><td><strong>11,000</strong></td></tr>
+                <tr><th scope="row">PRs shipped by Lauren personally in one month</th><td><strong>3,000</strong></td></tr>
+                <tr><th scope="row">Revert rate</th><td><strong>~0.5%</strong> — steady (and lower on a relative basis) even as volume exploded</td></tr>
+                <tr><th scope="row">Stable client releases</th><td><strong>~once per day</strong></td></tr>
+                <tr><th scope="row">People who contributed ≥1 PR in October</th><td><strong>227</strong> (including drive-by contributors with little context)</td></tr>
+                <tr><th scope="row">App performance since launch</th><td><strong>Improved</strong> on startup, typing, opening new chats, switching chats</td></tr>
+              </tbody>
+            </table>
+          </div>
+
+          <p>Her challenge to the audience: "Isn't this chaos? Isn't this slop?" The revert rate says no. And Grok Bot is <strong>still an Electron app</strong>, so there's a ceiling — yet it's already faster than many other agent UIs. For that velocity and that many contributors, "that's pretty good."</p>
+        </section>
+
+        <section aria-labelledby="flywheel">
+          <h2 id="flywheel"><span class="num" aria-hidden="true">09</span><span>The flywheel: fuzz every release, auto-merge the fixes</span></h2>
+
+          <p>Grok Bot is also how they build the <strong>outer loop</strong>: connectors, routines that kick off <strong>Cursor cloud agents</strong> and projects, orchestrating hundreds or thousands of agents.</p>
+
+          <p>The example she gives:</p>
+
+          <ol>
+            <li>A new release is cut.</li>
+            <li>Grok Bot <strong>automatically spins up a Cursor project</strong> that <strong>fuzzes the entire application and build</strong>.</li>
+            <li>The agents <strong>run the app like a real user</strong> and find bugs.</li>
+            <li>It <strong>opens a fix PR for each bug</strong>.</li>
+            <li>It <strong>auto-merges</strong> them.</li>
+          </ol>
+
+          <p>Why is auto-merge acceptable? Because the foundations are good enough that <strong>PRs tend to be good by default</strong>, and most product code no longer requires deep human review.</p>
+
+          <figure class="diagram" id="figure-03">
+            <div class="diagram-scroll">
+              <svg class="d-loop" viewBox="0 0 1024 680" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="release-loop-title release-loop-desc">
+                <title id="release-loop-title">The release flywheel</title>
+                <desc id="release-loop-desc">Five-station loop: cut a release, fuzz the build, find bugs, open fix PRs, auto-merge, with each pass writing fixes and checks back into the shared codebase.</desc>
+
+                <defs>
+                  <marker id="loop-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#4f5d75"/></marker>
+                  <marker id="loop-arrow-soft" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#5a6580"/></marker>
+                </defs>
+
+                <rect width="100%" height="100%" fill="#f5f5f5"/>
+
+                <!-- Ring flow: same-radius clockwise arcs, drawn before the boxes -->
+                <path d="M 592.000 113.726 A 240 240 0 0 1 725.784 230.930" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#loop-arrow)"/>
+                <path d="M 747.932 296.000 A 240 240 0 0 1 688.043 503.122" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#loop-arrow)"/>
+                <path d="M 586.940 568.000 A 240 240 0 0 1 438.201 568.372" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#loop-arrow)"/>
+                <path d="M 336.774 504.000 A 240 240 0 0 1 275.851 297.180" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#loop-arrow)"/>
+                <path d="M 297.673 232.000 A 240 240 0 0 1 430.870 114.129" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#loop-arrow)"/>
+
+                <!-- Dashed write-back spokes: state accumulates in the hub -->
+                <line class="spoke" x1="512" y1="132" x2="512" y2="282" stroke="#5a6580" stroke-width="1" stroke-dasharray="5,4" marker-end="url(#loop-arrow-soft)"/>
+                <line class="spoke" x1="660" y1="290" x2="617.71" y2="305.65" stroke="#5a6580" stroke-width="1" stroke-dasharray="5,4" marker-end="url(#loop-arrow-soft)"/>
+                <line class="spoke" x1="628.75" y1="504" x2="553.31" y2="396.85" stroke="#5a6580" stroke-width="1" stroke-dasharray="5,4" marker-end="url(#loop-arrow-soft)"/>
+                <line class="spoke" x1="395.25" y1="504" x2="470.69" y2="396.85" stroke="#5a6580" stroke-width="1" stroke-dasharray="5,4" marker-end="url(#loop-arrow-soft)"/>
+                <line class="spoke" x1="364" y1="290" x2="406.29" y2="305.65" stroke="#5a6580" stroke-width="1" stroke-dasharray="5,4" marker-end="url(#loop-arrow-soft)"/>
+
+                <!-- Stations -->
+                <rect x="432" y="68" width="160" height="64" rx="6" fill="#f5f5f5" stroke="#2d3142" stroke-width="1"/>
+                <text x="512" y="98" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Cut release</text>
+                <text x="512" y="116" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">a new stable, daily</text>
+
+                <rect x="660" y="232" width="160" height="64" rx="6" fill="#f5f5f5" stroke="#2d3142" stroke-width="1"/>
+                <text x="740" y="262" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Fuzz the build</text>
+                <text x="740" y="280" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">spawn a Cursor project</text>
+
+                <rect x="572" y="504" width="160" height="64" rx="6" fill="#f5f5f5" stroke="#2d3142" stroke-width="1"/>
+                <text x="652" y="534" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Find bugs</text>
+                <text x="652" y="552" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">run it like a user</text>
+
+                <rect x="292" y="504" width="160" height="64" rx="6" fill="#f5f5f5" stroke="#2d3142" stroke-width="1"/>
+                <text x="372" y="534" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Open fix PRs</text>
+                <text x="372" y="552" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">one per bug</text>
+
+                <!-- Focal station: the payoff -->
+                <rect x="204" y="232" width="160" height="64" rx="6" fill="rgba(191,69,32,0.08)" stroke="#bf4520" stroke-width="1"/>
+                <text x="284" y="262" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Auto-merge</text>
+                <text x="284" y="280" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">trust the foundations</text>
+
+                <!-- Hub: accumulated state, not a seventh step -->
+                <rect x="412" y="288" width="200" height="104" rx="6" fill="#2d3142" stroke="#2d3142" stroke-width="1"/>
+                <text x="512" y="336" fill="#f5f5f5" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Codebase + checks</text>
+                <text x="512" y="354" fill="#bfc0c0" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">accumulates every fix</text>
+
+                <!-- Legend strip -->
+                <line x1="40" y1="620" x2="984" y2="620" stroke="rgba(45,49,66,0.10)" stroke-width="0.8"/>
+                <text x="40" y="636" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" letter-spacing="0.14em">LEGEND</text>
+
+                <line x1="120" y1="650" x2="160" y2="650" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#loop-arrow)"/>
+                <text x="172" y="654" fill="#4f5d75" font-size="8.5" font-family="'Geist', sans-serif">operating flow</text>
+
+                <line x1="300" y1="650" x2="340" y2="650" stroke="#5a6580" stroke-width="1" stroke-dasharray="5,4" marker-end="url(#loop-arrow-soft)"/>
+                <text x="352" y="654" fill="#4f5d75" font-size="8.5" font-family="'Geist', sans-serif">writes back</text>
+
+                <rect x="470" y="644" width="12" height="12" fill="#2d3142"/>
+                <text x="492" y="654" fill="#4f5d75" font-size="8.5" font-family="'Geist', sans-serif">accumulated state</text>
+
+                <text x="640" y="654" fill="#4f5d75" font-size="8.5" font-family="'Geist', sans-serif" font-style="italic">One lap = one release.</text>
+              </svg>
+            </div>
+            <figcaption><span class="fig-num">Figure 03</span>The release flywheel. Each lap starts from a fresh release, turns found bugs into fix PRs, and writes every fix back into the codebase and its checks.</figcaption>
+          </figure>
+        </section>
+
+        <section aria-labelledby="playbook">
+          <h2 id="playbook"><span class="num" aria-hidden="true">10</span><span>Playbook: what to do before you build a "software factory"</span></h2>
+
+          <ol>
+            <li><strong>Don't automate first.</strong> A sloppy inner loop, automated, just produces <strong>more slop</strong> — and you burn more and more tokens fixing it, which is expensive.</li>
+            <li><strong>Fix the codebase first.</strong> Whenever you correct an agent, improve the <em>code</em>, not just the prompt.</li>
+            <li><strong>Turn corrections into lint rules</strong> that prevent <em>new</em> occurrences of the anti-pattern.</li>
+            <li><strong>Then clean up the old occurrences</strong> — otherwise agents keep copying the legacy pattern.</li>
+            <li><strong>Ban the ambiguous APIs.</strong> If something needs nuance, remove it or wrap it behind a safe API.</li>
+            <li><strong>Delete the escape hatches</strong> — including comments that justify workarounds.</li>
+            <li><strong>Make verification strong:</strong> runtime verification, feature maps, reusable CLIs/drivers, screenshots/videos.</li>
+            <li><strong>Add formal / property-based checks</strong> where invariants matter (TLA+ for flows, Lean for algorithms, Bombadil for UI).</li>
+            <li><strong>Only then automate the outer loop:</strong> routines, fuzzing, auto-PRs, auto-merge.</li>
+            <li><strong>Measure the right thing:</strong> revert rate, performance, and review time — not PR count.</li>
+          </ol>
+
+          <blockquote class="pullquote">If your inner coding loop produces slop, then automating that loop just produces more slop.</blockquote>
+        </section>
+
+        <section aria-labelledby="quotes">
+          <h2 class="plain" id="quotes">Key quotes</h2>
+
+          <ul class="quotes">
+            <li>The job of the software engineer… is figuring out how to maintain or even improve the quality of your code while massively increasing your productivity.</li>
+            <li>It's all about trust. Not blind trust, but investing in your agent's environment.</li>
+            <li>The quality of the input really matters, and it just so happens that your codebase is one of the largest inputs.</li>
+            <li>Anything that requires nuance to use well often leads to slop.</li>
+            <li>Comments… give an agent an escape hatch to justify not doing the right thing because it's hard.</li>
+            <li>Whenever you correct your agent, try and do it by improving your codebase first.</li>
+            <li>We are entering a golden age of software testing and verification.</li>
+            <li>When you have solid foundations and good organic architecture, you can turn slop into gold.</li>
+          </ul>
+        </section>
+
+        <section aria-labelledby="glossary">
+          <h2 class="plain" id="glossary">Glossary (plain English)</h2>
+
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr><th scope="col">Term</th><th scope="col">Meaning</th></tr>
+              </thead>
+              <tbody>
+                <tr><th scope="row">Agent environment</th><td>Everything the agent reads and can do: the repo, rules, tools, linters, tests, runtime access</td></tr>
+                <tr><th scope="row">Lint rule</th><td>An automated code check that fails the build — deterministic and unignorable</td></tr>
+                <tr><th scope="row">Dependency graph analyzer</th><td>A tool that enforces which folders/modules may import from which</td></tr>
+                <tr><th scope="row">Electron main / renderer</th><td>The two processes in an Electron app; mixing them causes jank</td></tr>
+                <tr><th scope="row">Runtime verification</th><td>Letting the agent launch the app and inspect it (e.g. via Chrome DevTools Protocol)</td></tr>
+                <tr><th scope="row">Feature map</th><td>A user-facing map of every feature in the app, used as shared vocabulary</td></tr>
+                <tr><th scope="row">TLA+</th><td>A formal specification language for model-checking concurrent/system behavior</td></tr>
+                <tr><th scope="row">Lean</th><td>A proof assistant; used here to prove algorithm properties (e.g. no virtualization flicker)</td></tr>
+                <tr><th scope="row">Property-based testing</th><td>Generate many random inputs/interactions and assert invariants always hold</td></tr>
+                <tr><th scope="row">Bombadil</th><td>A property-based testing library for UIs</td></tr>
+                <tr><th scope="row">Revert rate</th><td>Share of merged PRs later rolled back — a proxy for shipped-code quality</td></tr>
+                <tr><th scope="row">pstack</th><td>Lauren's "poteto stack" plugin, including the <code>state chart</code> skill</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section aria-labelledby="caveats">
+          <h2 class="plain" id="caveats">Caveats</h2>
+
+          <ul>
+            <li>These notes are reconstructed from the video's <strong>auto-generated captions</strong> (the video has no human-written subtitles yet), so a few names and product spellings were normalized: <em>Grok Bot</em>, <em>Dune / Dune APIs</em>, <em>pstack</em>, <em>Bombadil</em>.</li>
+            <li>The <strong>0.5% revert rate</strong> is described as a <em>relative</em> rate that stayed steady as volume grew.</li>
+            <li>Formal verification is presented as <strong>experimental</strong>, not a silver bullet.</li>
+            <li>The Bret Taylor "Google Maps in a weekend" line is told as an anecdote, not a factual claim.</li>
+          </ul>
+        </section>
+      </article>
+    </main>
+
+    <footer>
+      <span>Reconstructed from the talk's auto-generated captions · AI Engineer · November 2026</span>
+      <span><a href="https://youtu.be/O_zcc6Xl12g">Watch the talk</a> · <a href="all-code-is-slop-lauren-tan.md">Plain-text notes</a></span>
+    </footer>
+  </div>
+</body>
+</html>
